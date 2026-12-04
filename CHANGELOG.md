@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- `FlowApiError` trae `hint` (y lo agrega al mensaje) cuando Flow responde 401 o un error de
+  apiKey/firma: sugiere revisar que `environment` coincida con las keys (sandbox vs producción).
+- README: `verifyConfirmation` / `extractFlowToken` consumen el body de un `Request`; usar
+  `req.clone()` si se necesita leerlo de nuevo. Nota sobre el ambiente por defecto (`sandbox`).
+
 ## 0.1.0
 
 - Primera versión / First release.

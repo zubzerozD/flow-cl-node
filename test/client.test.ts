@@ -163,6 +163,34 @@ describe("createPayment", () => {
     expect(apiErr.message).toContain("The commerceOrder already exists");
   });
 
+  it("agrega una pista de environment en un 401 de apiKey", async () => {
+    const { client } = mockClient([jsonResponse({ code: 108, message: "apiKey not found" }, 401)]);
+    const err = (await client.createPayment(baseParams).catch((e: unknown) => e)) as FlowApiError;
+    expect(err).toBeInstanceOf(FlowApiError);
+    expect(err.status).toBe(401);
+    expect(err.hint).toMatch(/environment/);
+    expect(err.hint).toContain('"sandbox"');
+    expect(err.hint).toContain('environment: "production"');
+    expect(err.message).toContain("apiKey not found");
+    expect(err.message).toContain(err.hint!);
+  });
+
+  it("en producción sugiere sandbox", async () => {
+    const { client } = mockClient([jsonResponse({ message: "apiKey not found" }, 401)], {
+      environment: "production",
+    });
+    const err = (await client.getPaymentStatus("t").catch((e: unknown) => e)) as FlowApiError;
+    expect(err.hint).toContain('environment: "sandbox"');
+  });
+
+  it("no agrega pista en errores que no son de credenciales", async () => {
+    const { client } = mockClient([
+      jsonResponse({ code: 1620, message: "The commerceOrder already exists" }, 400),
+    ]);
+    const err = (await client.createPayment(baseParams).catch((e: unknown) => e)) as FlowApiError;
+    expect(err.hint).toBeUndefined();
+  });
+
   it("lanza invalid_response si falta url/token", async () => {
     const { client } = mockClient([jsonResponse({ flowOrder: 1 })]);
     await expect(client.createPayment(baseParams)).rejects.toMatchObject({ code: "invalid_response" });

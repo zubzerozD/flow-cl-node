@@ -1,6 +1,6 @@
 {
   "name": "flow-cl-node",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Cliente TypeScript sin dependencias para la API de pagos de Flow.cl (Chile): firma HMAC, payment/create, getStatus y confirmaciones.",
   "keywords": [
     "flow",

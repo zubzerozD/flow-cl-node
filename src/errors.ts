@@ -29,6 +29,8 @@ export class FlowApiError extends FlowError {
   readonly flowCode: number | string | undefined;
   /** Cuerpo de la respuesta (JSON parseado o texto). */
   readonly body: unknown;
+  /** Pista para resolver el error (p. ej. environment que no coincide con las keys), si aplica. */
+  readonly hint: string | undefined;
 
   constructor(params: {
     status: number;
@@ -36,12 +38,15 @@ export class FlowApiError extends FlowError {
     message: string;
     flowCode?: number | string | undefined;
     body: unknown;
+    hint?: string | undefined;
   }) {
-    super("api_error", `Flow ${params.endpoint} respondió ${params.status}: ${params.message}`);
+    const base = `Flow ${params.endpoint} respondió ${params.status}: ${params.message}`;
+    super("api_error", params.hint ? `${base}. ${params.hint}` : base);
     this.name = "FlowApiError";
     this.status = params.status;
     this.endpoint = params.endpoint;
     this.flowCode = params.flowCode;
     this.body = params.body;
+    this.hint = params.hint;
   }
 }

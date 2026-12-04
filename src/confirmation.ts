@@ -56,6 +56,9 @@ async function tokenFromRequest(req: Request): Promise<string | null> {
  * Extrae el `token` que Flow envía a `urlConfirmation` (POST form-urlencoded)
  * y a `urlReturn`. Devuelve `null` si no hay un token válido.
  *
+ * Con un `Request`, lee y **consume** su body: después no se puede volver a leer.
+ * Pasa `req.clone()` si lo necesitas de nuevo.
+ *
  * Importante: el token por sí solo **no** prueba que el pago esté aprobado.
  * Usa `FlowClient#verifyConfirmation` para consultar el estado a Flow.
  */

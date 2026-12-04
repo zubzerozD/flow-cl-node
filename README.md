@@ -56,6 +56,8 @@ const flow = new FlowClient({
 
 > La `secretKey` nunca debe llegar al navegador. Crea el cliente solo en código de servidor.
 
+> **El ambiente por defecto es `sandbox`.** Las keys de sandbox y de producción son distintas: si usas keys de producción sin `environment: "production"` (o al revés), Flow responde **401 "apiKey not found"**. En ese caso `FlowApiError` trae una pista en `err.hint`.
+
 ### Crear un pago
 
 ```ts
@@ -108,6 +110,8 @@ const { token, payment, paid } = await flow.verifyConfirmation(input, {
 ```
 
 `input` puede ser un `Request` web (Next.js App Router, Hono, Remix…), el `req.body` de Express, `URLSearchParams` o el cuerpo crudo. Si solo necesitas el token, usa `extractFlowToken(input)`.
+
+> **Ojo: con un `Request`, `verifyConfirmation` (y `extractFlowToken`) leen y consumen el body.** Después no puedes volver a llamar a `req.formData()`, `req.json()` ni `req.text()`. Si necesitas el body para otra cosa, pasa una copia: `verifyConfirmation(req.clone())`. O léelo tú primero y entrega el texto: `const raw = await req.text(); await flow.verifyConfirmation(raw);`.
 
 Buenas prácticas:
 
@@ -244,7 +248,7 @@ Todos los errores son `FlowError`, con un `code`:
 | `network_error` | No se pudo contactar a Flow |
 | `timeout` | Flow no respondió dentro de `timeoutMs` |
 | `invalid_response` | Flow respondió algo inesperado |
-| `api_error` | Flow respondió con status no 2xx (`FlowApiError`, con `status`, `flowCode`, `endpoint`, `body`) |
+| `api_error` | Flow respondió con status no 2xx (`FlowApiError`, con `status`, `flowCode`, `endpoint`, `body` y, si aplica, `hint`) |
 | `missing_token` | La confirmación no traía token |
 | `payment_mismatch` | El pago no coincide con `expected` |
 
@@ -330,6 +334,8 @@ Flow posts only a `token` to `urlConfirmation`, and that request is **not signed
 
 Tips:
 
+- With a web `Request`, `verifyConfirmation` / `extractFlowToken` **read and consume the body**; you cannot call `req.formData()` / `req.json()` / `req.text()` afterwards. Pass `req.clone()` if you need the body again.
+- The default environment is `sandbox`. Sandbox and production keys differ: using production keys without `environment: "production"` (or vice versa) returns **401 "apiKey not found"**, and `FlowApiError#hint` says so.
 - Make fulfillment **idempotent** per `flowOrder`: Flow may notify more than once, and the return URL may arrive before or after the confirmation.
 - Return **2xx** after handling the notification and **5xx** on failure so Flow retries.
 

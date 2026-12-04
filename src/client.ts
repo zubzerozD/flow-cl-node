@@ -139,13 +139,34 @@ export class FlowClient {
         obj && (typeof obj.code === "number" || typeof obj.code === "string")
           ? obj.code
           : undefined;
-      throw new FlowApiError({ status: res.status, endpoint: path, message, flowCode, body });
+      throw new FlowApiError({
+        status: res.status,
+        endpoint: path,
+        message,
+        flowCode,
+        body,
+        hint: this.#credentialsHint(res.status, message),
+      });
     }
 
     if (!parsed) {
       throw new FlowError("invalid_response", `Flow ${path} devolvió una respuesta que no es JSON.`);
     }
     return body as T;
+  }
+
+  /**
+   * Las keys de sandbox y de producción son distintas: usar unas contra el otro
+   * ambiente produce un 401 "apiKey not found". Devuelve una pista en ese caso.
+   */
+  #credentialsHint(status: number, message: string): string | undefined {
+    const looksLikeKeyError = /api\s*key|apikey|secret|signature|firma/i.test(message);
+    if (status !== 401 && !(status === 400 && looksLikeKeyError)) return undefined;
+    const other = this.environment === "sandbox" ? "production" : "sandbox";
+    return (
+      `¿Coincide el environment con tus keys? El cliente apunta a "${this.environment}" (${this.baseUrl}). ` +
+      `Si tus keys son de ${other}, usa environment: "${other}".`
+    );
   }
 
   /**
