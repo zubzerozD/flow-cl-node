@@ -67,10 +67,17 @@ async function tokenFromRequest(req: Request): Promise<string | null> {
 
   if (req.method.toUpperCase() === "POST") {
     const contentType = (req.headers.get("content-type") ?? "").toLowerCase();
-    if (
-      contentType.includes("application/x-www-form-urlencoded") ||
-      contentType.includes("multipart/form-data")
-    ) {
+    if (contentType.includes("application/x-www-form-urlencoded")) {
+      if (typeof req.text === "function") {
+        const raw = await req.text().catch(() => "");
+        const token = normalizeToken(new URLSearchParams(raw).get("token"));
+        if (token) return token;
+      } else {
+        const form = await req.formData().catch(() => null);
+        const token = normalizeToken(form?.get("token"));
+        if (token) return token;
+      }
+    } else if (contentType.includes("multipart/form-data")) {
       const form = await req.formData().catch(() => null);
       const token = normalizeToken(form?.get("token"));
       if (token) return token;
