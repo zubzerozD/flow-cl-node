@@ -5,16 +5,17 @@ import { flow } from "@/lib/flow";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  const origin = new URL(req.url).origin;
-  const commerceOrder = crypto.randomUUID(); // guarda esta orden en tu base de datos antes
+  // Detrás de un reverse proxy o contenedor, req.url puede traer localhost. Define APP_URL en producción.
+  const appUrl = (process.env.APP_URL ?? new URL(req.url).origin).replace(/\/+$/, "");
+  const commerceOrder = crypto.randomUUID(); // guarda esta orden y su monto en tu base de datos antes
 
   const payment = await flow.createPayment({
     commerceOrder,
     subject: "Plan mensual",
     amount: 9990,
     email: "cliente@example.com",
-    urlConfirmation: `${origin}/api/flow/confirm`,
-    urlReturn: `${origin}/api/flow/return`,
+    urlConfirmation: `${appUrl}/api/flow/confirm`,
+    urlReturn: `${appUrl}/api/flow/return`,
   });
 
   return NextResponse.redirect(payment.redirectUrl, 303);

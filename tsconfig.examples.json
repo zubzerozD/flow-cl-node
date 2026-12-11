@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "flow-cl-node": ["./src/index.ts"],
+      "@/*": ["./examples/nextjs/*"]
+    }
+  },
+  "include": ["examples/**/*.ts", "examples/**/*.d.ts"]
+}
