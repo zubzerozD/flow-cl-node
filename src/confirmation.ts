@@ -12,29 +12,61 @@ function normalizeToken(value: unknown): string | null {
   return token;
 }
 
+function extractTokenFromString(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      return normalizeToken(new URL(trimmed).searchParams.get("token"));
+    } catch {
+      return null;
+    }
+  }
+
+  if (trimmed.startsWith("/") && trimmed.includes("?")) {
+    try {
+      return normalizeToken(new URL(trimmed, "http://localhost").searchParams.get("token"));
+    } catch {
+      return null;
+    }
+  }
+
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed) as { token?: unknown } | null;
+      return normalizeToken(parsed?.token);
+    } catch {
+      return null;
+    }
+  }
+
+  const query = trimmed.startsWith("?") ? trimmed.slice(1) : trimmed;
+  return normalizeToken(new URLSearchParams(query).get("token"));
+}
+
 function isRequest(input: unknown): input is Request {
   return (
-    typeof Request !== "undefined" && input instanceof Request
-  ) || (
-    typeof input === "object" &&
-    input !== null &&
-    "headers" in input &&
-    "method" in input &&
-    "url" in input &&
-    typeof (input as Request).formData === "function"
+    (typeof Request !== "undefined" && input instanceof Request) ||
+    (typeof input === "object" &&
+      input !== null &&
+      "headers" in input &&
+      "method" in input &&
+      "url" in input &&
+      typeof (input as Request).formData === "function")
   );
 }
 
 async function tokenFromRequest(req: Request): Promise<string | null> {
   let fromQuery: string | null = null;
   try {
-    fromQuery = new URL(req.url).searchParams.get("token");
+    fromQuery = new URL(req.url, "http://localhost").searchParams.get("token");
   } catch {
     fromQuery = null;
   }
 
   if (req.method.toUpperCase() === "POST") {
-    const contentType = req.headers.get("content-type") ?? "";
+    const contentType = (req.headers.get("content-type") ?? "").toLowerCase();
     if (
       contentType.includes("application/x-www-form-urlencoded") ||
       contentType.includes("multipart/form-data")
@@ -45,6 +77,10 @@ async function tokenFromRequest(req: Request): Promise<string | null> {
     } else if (contentType.includes("application/json")) {
       const body = (await req.json().catch(() => null)) as { token?: unknown } | null;
       const token = normalizeToken(body?.token);
+      if (token) return token;
+    } else if (typeof req.text === "function") {
+      const raw = await req.text().catch(() => "");
+      const token = extractTokenFromString(raw);
       if (token) return token;
     }
   }
@@ -64,7 +100,7 @@ async function tokenFromRequest(req: Request): Promise<string | null> {
  */
 export async function extractFlowToken(input: ConfirmationInput): Promise<string | null> {
   if (typeof input === "string") {
-    return normalizeToken(new URLSearchParams(input).get("token"));
+    return extractTokenFromString(input);
   }
   if (input instanceof URLSearchParams) {
     return normalizeToken(input.get("token"));
@@ -96,6 +132,19 @@ export function isFailed(payment: Pick<FlowPaymentStatus, "status">): boolean {
   );
 }
 
+function parseNumericAmount(value: unknown): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
 /**
  * Compara el pago de Flow con lo que el comercio esperaba cobrar.
  * Lanza `FlowError("payment_mismatch")` si algún campo indicado no coincide.
@@ -110,8 +159,11 @@ export function assertPaymentMatches(
       `commerceOrder (esperado ${expected.commerceOrder}, recibido ${payment.commerceOrder})`,
     );
   }
-  if (expected.amount !== undefined && Number(payment.amount) !== expected.amount) {
-    mismatches.push(`amount (esperado ${expected.amount}, recibido ${payment.amount})`);
+  if (expected.amount !== undefined) {
+    const receivedAmount = parseNumericAmount(payment.amount);
+    if (receivedAmount === null || receivedAmount !== expected.amount) {
+      mismatches.push(`amount (esperado ${expected.amount}, recibido ${String(payment.amount)})`);
+    }
   }
   if (
     expected.currency !== undefined &&

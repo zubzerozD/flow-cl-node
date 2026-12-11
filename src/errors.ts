@@ -7,6 +7,10 @@ export class FlowError extends Error {
     this.name = "FlowError";
     this.code = code;
   }
+  /** Indica si el error suele ser transitorio y admite reintento seguro en lecturas. */
+  get isRetryable(): boolean {
+    return this.code === "network_error" || this.code === "timeout";
+  }
 }
 
 export type FlowErrorCode =
@@ -14,6 +18,7 @@ export type FlowErrorCode =
   | "invalid_params"
   | "network_error"
   | "timeout"
+  | "aborted"
   | "invalid_response"
   | "api_error"
   | "missing_token"
@@ -48,5 +53,10 @@ export class FlowApiError extends FlowError {
     this.flowCode = params.flowCode;
     this.body = params.body;
     this.hint = params.hint;
+  }
+
+  /** Los estados 429 y 5xx son transitorios y admiten reintento en lecturas. */
+  override get isRetryable(): boolean {
+    return this.status === 429 || this.status >= 500;
   }
 }
