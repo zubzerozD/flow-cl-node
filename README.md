@@ -130,6 +130,33 @@ Buenas prácticas:
 - Responde **2xx** cuando procesaste la notificación, **4xx** ante tokens inválidos o `payment_mismatch` y **5xx** ante errores transitorios (`err.isRetryable`) o de base de datos, para que Flow reintente.
 - Compara monto y orden con lo que guardaste (`expected`).
 
+#### Idempotencia: acreditar una sola vez
+
+La misma confirmación puede entrar dos veces (Flow reintenta, o `urlReturn` y `urlConfirmation` llegan casi juntas). Si cada llegada marca el pedido como pagado y envía el correo, el cliente recibe todo doble. Haz el cambio de estado en **una sola operación atómica** que solo tenga efecto la primera vez, y dispara los efectos secundarios únicamente cuando esa operación cambió algo:
+
+```sql
+-- Una vez: cada orden de Flow se acredita a lo más una vez.
+ALTER TABLE orders ADD COLUMN flow_order bigint UNIQUE;
+```
+
+```ts
+if (paid) {
+  // Solo actualiza si el pedido todavía no estaba pagado.
+  const { rowCount } = await db.query(
+    `UPDATE orders
+        SET status = 'paid', flow_order = $2, paid_at = now()
+      WHERE id = $1 AND status <> 'paid'`,
+    [payment.commerceOrder, payment.flowOrder],
+  );
+  if (rowCount === 1) {
+    await sendReceipt(payment.commerceOrder); // correo, stock, etc.: solo la primera vez
+  }
+}
+// En ambos casos responde 2xx: una confirmación repetida no es un error.
+```
+
+La librería no puede hacer esto por ti, porque depende de tu base de datos: `verifyConfirmation` garantiza que el estado es el real, y tu app garantiza que se procese una sola vez.
+
 ### Reembolsos, clientes, planes y suscripciones
 
 ```ts
@@ -225,7 +252,7 @@ export async function POST(req: Request) {
       },
     });
     if (paid) {
-      // await markOrderPaid(payment.commerceOrder, payment.flowOrder); // idempotente
+      // await markOrderPaid(payment.commerceOrder, payment.flowOrder); // idempotente: ver "Idempotencia" arriba
     }
     return NextResponse.json({ ok: true });
   } catch (err) {
@@ -375,7 +402,7 @@ Tips:
 
 - With a web `Request`, `verifyConfirmation` / `extractFlowToken` **read and consume the body**; you cannot call `req.formData()` / `req.json()` / `req.text()` afterwards. Pass `req.clone()` if you need the body again.
 - The default environment is `sandbox`. Sandbox and production keys differ: using production keys without `environment: "production"` (or vice versa) returns **401 "apiKey not found"**, and `FlowApiError#hint` says so.
-- Make fulfillment **idempotent** per `flowOrder`: Flow may notify more than once, and the return URL may arrive before or after the confirmation.
+- Make fulfillment **idempotent** per `flowOrder`: Flow may notify more than once, and the return URL may arrive before or after the confirmation. Mark the order paid in one atomic statement that only matches unpaid orders (`UPDATE ... WHERE id = $1 AND status <> 'paid'`, plus a `UNIQUE` index on `flow_order`), and send emails or update stock only when that statement changed a row. A repeated confirmation still gets a 2xx. See "Idempotencia" in the Spanish section for the full example.
 - Return **2xx** after handling the notification, **4xx** on invalid tokens or `payment_mismatch`, and **5xx** on transient errors (`err.isRetryable`) so Flow retries.
 
 See the Spanish section above, or [`examples/`](./examples), for full Next.js and Express examples. Every error is a `FlowError` with a `code` and `isRetryable` (see the table above); HTTP errors from Flow are `FlowApiError` with `status`, `flowCode`, `endpoint` and `body`. Use `flow.request(method, endpoint, params, options)` for any signed call this library does not wrap yet.
